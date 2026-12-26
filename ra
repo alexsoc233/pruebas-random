@@ -1,0 +1,50 @@
+name: Compilar mod
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar el codigo del repositorio
+        uses: actions/checkout@v4
+
+      - name: Instalar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Descargar el MDK oficial de Forge 1.20.1
+        run: |
+          curl -fL -o mdk.zip https://maven.minecraftforge.net/net/minecraftforge/forge/1.20.1-47.3.0/forge-1.20.1-47.3.0-mdk.zip
+          mkdir mdk
+          unzip -q mdk.zip -d mdk
+          MDK_DIR=$(dirname "$(find mdk -maxdepth 2 -name build.gradle | head -n 1)")
+          echo "MDK_DIR=$MDK_DIR" >> "$GITHUB_ENV"
+          echo "MDK encontrado en: $MDK_DIR"
+
+      - name: Mezclar el MDK con el codigo del mod
+        run: |
+          rm -rf "$MDK_DIR/src/main/java/com/example"
+          cp -r src/. "$MDK_DIR/src/"
+          sed -i 's/^mod_id=.*/mod_id=random/' "$MDK_DIR/gradle.properties"
+          sed -i 's/^mod_name=.*/mod_name=random/' "$MDK_DIR/gradle.properties"
+          sed -i 's/^mod_group_id=.*/mod_group_id=com.magiamod/' "$MDK_DIR/gradle.properties"
+          sed -i 's/^mod_authors=.*/mod_authors=Jugador/' "$MDK_DIR/gradle.properties"
+          grep -E '^(mod_id|mod_name|mod_group_id|mod_authors|minecraft_version|forge_version)=' "$MDK_DIR/gradle.properties"
+
+      - name: Compilar el mod
+        working-directory: ${{ env.MDK_DIR }}
+        run: |
+          chmod +x gradlew
+          ./gradlew build --no-daemon
+
+      - name: Guardar el .jar para descargar
+        uses: actions/upload-artifact@v4
+        with:
+          name: random
+          path: ${{ env.MDK_DIR }}/build/libs/*.jar
